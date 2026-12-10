@@ -98,15 +98,13 @@ def export(track='Stereo Out', start=None, end=None):
         if selected:
             cb.select_track(selected)
         ui.activate(front)
+    # 匯出期間別的程式剛好也寫了音檔就會有兩個以上：這時什麼都不搬，免得搬走使用者的檔案
+    if len(files) != 1:
+        raise cb.CubaseError(f'expected one exported file, found {[str(p) for p in files]}; nothing was moved')
     LISTEN_DIR.mkdir(exist_ok=True)
-    out = []
-    for f in files:
-        dest = LISTEN_DIR / f'{time.strftime("%Y%m%d-%H%M%S")}-{re.sub(r"[^\w.-]+", "_", track)}{f.suffix}'
-        shutil.move(str(f), dest)
-        out.append(dest)
-    if len(out) != 1:
-        raise cb.CubaseError(f'expected one exported file, got {[str(p) for p in out]}')
-    return out[0]
+    dest = LISTEN_DIR / f'{time.strftime("%Y%m%d-%H%M%S")}-{re.sub(r"[^\w.-]+", "_", track)}{files[0].suffix}'
+    shutil.move(str(files[0]), dest)
+    return dest
 
 
 # ---------- 分析 ----------
