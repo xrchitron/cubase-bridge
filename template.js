@@ -100,11 +100,26 @@ var CR_CHANNEL_KEYS = ['mLevelValue', 'mMuteValue', 'mBypassInserts', 'mSelectSo
     'mMetronomeClickActiveValue', 'mMetronomeClickLevelValue', 'mMetronomeClickPanValue',
     'mReferenceLevelEnabledValue', 'mSelectSourceAuxValue', 'mTalkbackEnabledValue', 'mTalkbackLevelValue']
 
-// 只綁物件實際有的 key（control room 各種 channel 的值集合不同）
-function bindPresent(prefix, obj, keys) {
-    var have = []
-    for (var i = 0; i < keys.length; i++) if (obj[keys[i]] !== undefined) have.push(keys[i])
-    bindKeys(prefix, obj, have)
+// Control Room 各 channel（main/phones/cue/…）的值綁在 custom variable 上不會動（Cubase 16 實測），
+// 論壇上可用的例子都綁在真的 fader 上，所以這些值各配一個 fader，排在 custom 旋鈕下方。
+var crFaderCount = 0
+function crFader() {
+    var x = crFaderCount % 48
+    var y = 3 + Math.floor(crFaderCount / 48) * 3
+    crFaderCount++
+    return surface.makeFader(x, y, 1, 3).mSurfaceValue
+}
+
+// 只綁 channel 實際有的 key（control room 各種 channel 的值集合不同）
+function bindCrChannel(prefix, chan, keys) {
+    for (var i = 0; i < keys.length; i++) {
+        if (chan[keys[i]] !== undefined) bindValue(prefix + '.' + short(keys[i]), chan[keys[i]], crFader())
+    }
+    if (chan.getSelectSourceCueValueByIndex) {
+        for (var c = 0; c < defaults.getMaxControlRoomCueChannels(); c++) {
+            bindValue(prefix + '.selectSourceCue' + (c + 1), chan.getSelectSourceCueValueByIndex(c), crFader())
+        }
+    }
 }
 
 // plugin 身分（名稱/廠商/版本/格式）由 mOnChangePluginIdentity 推來，快取起來給 status 用
@@ -164,7 +179,7 @@ bindValue('mouse.locked', host.mMouseCursor.mValueLocked)
 
 // control room
 var cr = host.mControlRoom
-bindPresent('controlRoom.main', cr.mMainChannel, CR_CHANNEL_KEYS)
+bindCrChannel('controlRoom.main', cr.mMainChannel, CR_CHANNEL_KEYS)
 bindKeys('controlRoom', cr, ['mAlertDimActiveValue', 'mTalkbackActiveValue', 'mTalkbackDimLevelValue',
     'mListenDimLevelValue', 'mReferenceLevelValue', 'mSelectNextDownmixPresetValue'])
 var CR_GROUPS = [
@@ -176,18 +191,8 @@ var CR_GROUPS = [
 ]
 for (var g = 0; g < CR_GROUPS.length; g++) {
     for (var gi = 0; gi < CR_GROUPS[g][2]; gi++) {
-        var crName = 'controlRoom.' + CR_GROUPS[g][0] + (gi + 1)
-        var crChan = cr[CR_GROUPS[g][1]](gi)
-        bindPresent(crName, crChan, CR_CHANNEL_KEYS)
-        if (crChan.getSelectSourceCueValueByIndex) {
-            for (var cc = 0; cc < defaults.getMaxControlRoomCueChannels(); cc++) {
-                bindValue(crName + '.selectSourceCue' + (cc + 1), crChan.getSelectSourceCueValueByIndex(cc))
-            }
-        }
+        bindCrChannel('controlRoom.' + CR_GROUPS[g][0] + (gi + 1), cr[CR_GROUPS[g][1]](gi), CR_CHANNEL_KEYS)
     }
-}
-for (var cc2 = 0; cc2 < defaults.getMaxControlRoomCueChannels(); cc2++) {
-    bindValue('controlRoom.main.selectSourceCue' + (cc2 + 1), cr.mMainChannel.getSelectSourceCueValueByIndex(cc2))
 }
 for (var ei = 0; ei < defaults.getMaxControlRoomExternalInputChannels(); ei++) {
     bindValue('controlRoom.selectSourceExternalInput' + (ei + 1), cr.getSelectSourceExternalInputValueByIndex(ei))
@@ -286,7 +291,9 @@ sel.mOnTitleChange = function (dev, mapping, title) {
 var daBases = {
     selected: host.makeDirectAccess(sel),
     mixconsole: host.makeDirectAccess(host.mMixConsole),
-    transport: host.makeDirectAccess(host.mTransport)
+    transport: host.makeDirectAccess(host.mTransport),
+    // Control Room 根物件的 DirectAccess 只回 VST Mixer；main channel 的才有 Control Room 參數（listen、dim、來源選擇、monitor 輸出）
+    controlRoomMain: host.makeDirectAccess(cr.mMainChannel)
 }
 
 page.mOnActivate = function (dev, mapping) {

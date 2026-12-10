@@ -15,8 +15,8 @@ Five ways to act, from most to least specific:
 - Object paths (cubase_inspect / cubase_set_param / plugin tools): every mixer channel and everything inside it.
   Paths are "/"-separated and each segment matches a child's title or type, case-insensitive; "*" matches any child.
   Examples: "Lead Vox", "Lead Vox/Inserts/1/Compressor", "Lead Vox/Strip/*/EQ", "Lead Vox/InputFilter",
-  "Lead Vox/Sends/1". Paths may start at a base: "@transport/...", "@selected/...".
-  Control Room is reached through controlRoom.* named values (DirectAccess has no Control Room tree).
+  "Lead Vox/Sends/1". Paths may start at a base: "@transport/...", "@selected/...", "@controlRoomMain/...".
+  Control Room: controlRoom.* named values, plus "@controlRoomMain" for the main channel's DirectAccess params.
   Values: a string sets the display value ("-6", "3000", "4.00"); a number sets the normalized process value 0..1.
   On/Off switches and enum params (filter slope, EQ type) only accept process values, e.g. 1 = On.
 - Named host values (cubase_list_values / cubase_set_value / cubase_step_value): transport.*, track.* (selected
@@ -24,7 +24,8 @@ Five ways to act, from most to least specific:
   focusPlugin.* (plugin window in focus, 16-param bank), focusQC.*, mouse.*, controlRoom.*, and custom.1-8
   (assignable by the user in Cubase's MIDI Remote Mapping Assistant to any parameter, e.g. MIDI track params). Values are 0..1.
 - Actions (cubase_action): track.next/prev, bank.*, focusPlugin.prev/next/prevBank/nextBank/...
-- Key commands (cubase_find_commands, cubase_command): every command in Cubase's Key Commands list (~2100).
+- Key commands (cubase_find_commands, cubase_command): every command in Cubase's Key Commands list except
+  deleting data and closing/quitting/reverting the project (excluded by the user's decision).
   Commands that open a dialog (Add Track, Export, Save As...) leave the dialog open for the user; prefer
   dialog-free routes (e.g. select a track, Project/Duplicate Tracks, then rename via its "Name" parameter).
 - Raw DirectAccess (cubase_direct_access) for anything else the API offers.
@@ -154,7 +155,7 @@ def cubase_clear_slot(slot_path: str) -> dict[str, Any]:
 
 @mcp.tool()
 def cubase_direct_access(fn: str, args: list[Any] | None = None,
-                         base: Literal['mixconsole', 'selected', 'transport'] = 'mixconsole',
+                         base: Literal['mixconsole', 'selected', 'transport', 'controlRoomMain'] = 'mixconsole',
                          plugin_manager: bool = False) -> dict[str, Any]:
     """Call any MIDI Remote DirectAccess function (or its plugin manager's) directly; activeMapping is supplied.
     E.g. fn="getObjectUniqueIDString", args=[466]; fn="setParameterEditLockState", args=[466, 1025, true]."""

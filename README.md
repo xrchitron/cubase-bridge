@@ -35,7 +35,7 @@ Cubase 裡：開一個專案 → Studio → MIDI Remote Manager → Reload Scrip
 - **具名 host 值**（get/set/increment/decrement）：transport；選取軌道的 channel 值、pre-filter、EQ 4 段、sends、cue sends、quick controls、strip 模組、instrument slot、16 個 insert slot；焦點 plugin 視窗（開關 + 16 參數 bank）；focused quick controls；滑鼠下的值；control room（main/phones/cue/external input/talkback/monitor 與來源/目標選擇）。
 - **自訂 host 值** `custom.1`~`custom.8`：控制器面板上的 8 個旋鈕。在 Mapping Assistant 點旋鈕 → Functions Browser 選參數 → Apply Mapping，之後就能讀寫（MIDI 軌參數等其他途徑碰不到的也行；不支援 step）。
 - **actions**：上/下一軌、mixer bank 翻頁/位移、焦點 plugin 切換與參數 bank 翻頁。
-- **key commands**：`Key Commands.xml` 全部（Cubase 16 約 2100 個）。
+- **key commands**：`Key Commands.xml` 裡除了刪除資料與關閉專案類以外的全部（Cubase 16：2018 個，排除 75 個；規則在 `gen_script.py` 的 `excluded()`）。
 - **時間**：primary/secondary 的游標與 cycle 左右 locator 讀寫、tempo 讀寫。
 - **DirectAccess**：mixconsole / selected / transport 物件樹、所有參數（含預設值、單位、automatable、edit lock）、plugin 清單/載入/清除，以及任意 DirectAccess 函式。
 - **app 資訊**：版本、slot 數、control room channel 數。
@@ -50,7 +50,7 @@ Cubase 裡：開一個專案 → Studio → MIDI Remote Manager → Reload Scrip
 - 開關與列舉參數只吃 process value（0~1），顯示文字無效。
 - 透過具名值（surface 綁定）設的值與 key command，Cubase 下一輪才套用；`client.set_value` / MCP 會等一輪（0.2 s）再讀回。DirectAccess `setParam` 是同步的。
 - 偶發單次請求逾時（Cubase 忙碌時），重送即成功；逾時的請求可能已經在 Cubase 生效，非冪等操作重送前先讀狀態。
-- Control Room 的值需要在 Studio → Audio Connections 啟用 Control Room 才有內容。DirectAccess 對 Control Room 只回 VST Mixer 根物件，所以 Control Room 只走 `controlRoom.*` 具名值。`controlRoom.main.*` 在實測環境（只設了 Monitor、沒有 Main 以外的設定）讀不到值。
+- Control Room 的值需要在 Studio → Audio Connections 啟用 Control Room 才有內容。各 channel（main/phones/cue/外部輸入/talkback/monitor）的值綁在 custom variable 上不會動，所以改綁在控制器面板上的 fader。DirectAccess 對 Control Room 根物件只回 VST Mixer；`@controlRoomMain` 才有 main channel 的參數。
 
 ## 實測（Cubase 16.0.5）
 
