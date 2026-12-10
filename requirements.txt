@@ -1,0 +1,6 @@
+python-rtmidi>=1.5
+mcp>=2.3,<3
+numpy>=2.0
+scipy>=1.13
+soundfile>=0.12
+pyloudnorm>=0.1.1
