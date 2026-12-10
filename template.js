@@ -64,8 +64,9 @@ function emit(dev, event, data) {
 var values = {} // name -> { v: customVar, title }
 var valueNames = []
 
-function bindValue(name, hostValue) {
-    var v = surface.makeCustomValueVariable(name)
+// surfaceValue 省略時建立看不到的 custom variable；給了就綁在那個（看得到的）surface 元件上
+function bindValue(name, hostValue, surfaceValue) {
+    var v = surfaceValue || surface.makeCustomValueVariable(name)
     page.makeValueBinding(v, hostValue)
     var entry = { v: v, host: hostValue, title: '' }
     v.mOnTitleChange = function (dev, objectTitle, valueTitle) {
@@ -195,9 +196,13 @@ for (var mi = 0; mi < defaults.getMaxControlRoomMonitorChannels(); mi++) {
     bindValue('controlRoom.selectTargetMonitor' + (mi + 1), cr.getSelectTargetMonitorValueByIndex(mi))
 }
 
-// 自訂 host 值：使用者在 MIDI Remote Mapping Assistant 把 custom.N 指派給任意 Cubase 參數後即可讀寫
+// 自訂 host 值：控制器面板上 8 個看得到的旋鈕。使用者在 MIDI Remote Mapping Assistant 點旋鈕、
+// 指派任意 Cubase 參數後，custom.N 就讀寫那個參數（Mapping Assistant 只能指派看得到的元件）。
 var CUSTOM_COUNT = 8
-for (var cu = 0; cu < CUSTOM_COUNT; cu++) bindValue('custom.' + (cu + 1), page.mCustom.makeHostValueVariable('custom.' + (cu + 1)))
+for (var cu = 0; cu < CUSTOM_COUNT; cu++) {
+    var customKnob = surface.makeKnob(cu * 2, 0, 2, 2)
+    bindValue('custom.' + (cu + 1), page.mCustom.makeHostValueVariable('custom ' + (cu + 1)), customKnob.mSurfaceValue)
+}
 
 // ---------- mixer bank：channel 清單 ----------
 // mixconsole 的 getChildObjectID 會漏掉 channel、重複回最後一個（Cubase 16 實測），

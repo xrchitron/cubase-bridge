@@ -33,7 +33,7 @@ Cubase 裡：開一個專案 → Studio → MIDI Remote Manager → Reload Scrip
 ## 涵蓋的 MIDI Remote API 能力
 
 - **具名 host 值**（get/set/increment/decrement）：transport；選取軌道的 channel 值、pre-filter、EQ 4 段、sends、cue sends、quick controls、strip 模組、instrument slot、16 個 insert slot；焦點 plugin 視窗（開關 + 16 參數 bank）；focused quick controls；滑鼠下的值；control room（main/phones/cue/external input/talkback/monitor 與來源/目標選擇）。
-- **自訂 host 值** `custom.1`~`custom.8`：在 Cubase 的 MIDI Remote Mapping Assistant 指派給任意參數後就能讀寫（MIDI 軌參數等其他途徑碰不到的也行）。
+- **自訂 host 值** `custom.1`~`custom.8`：控制器面板上的 8 個旋鈕。在 Mapping Assistant 點旋鈕 → Functions Browser 選參數 → Apply Mapping，之後就能讀寫（MIDI 軌參數等其他途徑碰不到的也行；不支援 step）。
 - **actions**：上/下一軌、mixer bank 翻頁/位移、焦點 plugin 切換與參數 bank 翻頁。
 - **key commands**：`Key Commands.xml` 全部（Cubase 16 約 2100 個）。
 - **時間**：primary/secondary 的游標與 cycle 左右 locator 讀寫、tempo 讀寫。
@@ -55,4 +55,4 @@ Cubase 裡：開一個專案 → Studio → MIDI Remote Manager → Reload Scrip
 ## 實測（Cubase 16.0.5）
 
 transport（play/stop/cycle/metronome）、tempo、cursor 與 cycle locator、key command、選取軌道的 channel/EQ/pre-filter/send/insert 值、焦點 plugin 開關與參數 bank、step、track 與 focusPlugin action、插拔 plugin（Frequency、Limiter、Compressor）、物件路徑讀寫、DirectAccess 任意函式、全部 20 個 MCP tool 都在真實專案上跑過。
-Control Room 全域值（reference level、dim、talkback、外部來源/監聽目標選擇）讀寫與 step 實測可用。key command 實測 17 個（toggle 開關、locator、播放），機制相同。quick controls、滑鼠下的值、`custom.*` 需要使用者先指派對象，測試時尚未指派。
+Control Room 全域值（reference level、dim、talkback、外部來源/監聽目標選擇）讀寫與 step 實測可用。key command 實測 17 個（toggle 開關、locator、播放），機制相同。Quick controls（`track.qc*`、`focusQC.*`）讀寫與 step 實測可用；滑鼠下的值實測可讀（寫入會改到滑鼠剛好指著的參數，未測）；`custom.*` 指派後實測可讀寫（step 對它沒有作用）；VU meter 用 TestGenerator 實測可讀。
