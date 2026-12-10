@@ -21,6 +21,7 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import client as cb  # noqa: E402
+from ui import windows, press_escape  # noqa: E402
 
 WAIT = 0.3
 
@@ -41,26 +42,6 @@ NEVER = {('File', 'Restart Application')}  # 會重啟 Cubase，使用者決定�
 
 def skipped(cat, name):
     return cat in SKIP_CATEGORIES or (cat, name) in SKIP or (cat != 'Preferences' and bool(SKIP_NAME.search(name)))
-
-
-WINDOWS_SCRIPT = '''
-set out to ""
-tell application "System Events" to tell process "Cubase 16"
-    repeat with w in windows
-        set out to out & (name of w as text) & tab & (subrole of w as text) & linefeed
-    end repeat
-end tell
-return out'''
-
-
-def windows():
-    out = subprocess.run(['osascript', '-e', WINDOWS_SCRIPT], capture_output=True, text=True).stdout
-    return [tuple(line.split('\t')) for line in out.splitlines() if line]
-
-
-def press_escape():
-    subprocess.run(['osascript', '-e', 'tell application "Cubase 16" to activate',
-                    '-e', 'tell application "System Events" to key code 53'], capture_output=True)
 
 
 # Esc 關不掉的提示（例如只有 OK 的訊息框）：用輔助使用功能按對話框裡的按鈕。

@@ -7,6 +7,7 @@ from typing import Any, Literal
 from mcp.server.mcpserver import MCPServer
 
 import client as cb
+import listen
 
 INSTRUCTIONS = """\
 Control a running Cubase (Pro 16) through its MIDI Remote API. No screen control is involved.
@@ -32,6 +33,12 @@ Five ways to act, from most to least specific:
   Commands that open a dialog (Add Track, Export, Save As...) leave the dialog open for the user; prefer
   dialog-free routes (e.g. select a track, Project/Duplicate Tracks, then rename via its "Name" parameter).
 - Raw DirectAccess (cubase_direct_access) for anything else the API offers.
+
+Listening (cubase_listen, cubase_analyze_audio): exports the full mix or single tracks for a time range (Cubase's
+export, faster than realtime, takes a few seconds per track) and measures loudness (LUFS), peaks, crest factor,
+octave-band spectrum, stereo correlation; several tracks also get "masking" (octave bands where tracks compete);
+a reference file gets a band-by-band comparison. Use it to check a change instead of guessing: listen, adjust,
+listen again. It cannot judge taste; tell the user what the numbers show and let them decide.
 
 Tracks: cubase_tracks lists mixer channels (MIDI tracks have no mixer channel and do not appear).
 Always inspect before setting unfamiliar parameters, and read back the returned display value.
@@ -170,6 +177,28 @@ def cubase_direct_access(fn: str, args: list[Any] | None = None,
     """Call any MIDI Remote DirectAccess function (or its plugin manager's) directly; activeMapping is supplied.
     E.g. fn="getObjectUniqueIDString", args=[466]; fn="setParameterEditLockState", args=[466, 1025, true]."""
     return {'result': cb.call('da', fn=fn, args=args or [], base=base, pluginManager=plugin_manager)}
+
+
+@mcp.tool()
+def cubase_listen(tracks: list[str] | None = None, start: str = '', end: str = '', reference: str = '') -> dict[str, Any]:
+    """Export and analyze audio. tracks: mixer channel names (empty = the full mix, "Stereo Out").
+    start/end: export range in the time display's format, as cubase_status shows it (empty = current cycle range;
+    keep it short, e.g. a chorus, for speed). reference: path of a reference track file to compare against.
+    Per track: lufs_integrated, lufs_short_term_max, loudness_range_lu, peak_dbfs, true_peak_dbtp, rms_dbfs,
+    crest_db, clipped_samples, spectral_centroid_hz, octave_bands_db_rel (31.5 Hz..16 kHz, dB relative to the
+    track's total; None = no energy), octave_bands_db (absolute), stereo (correlation, side_to_mid_db,
+    low_end_correlation below 150 Hz). Several tracks add masking {band: [tracks]}; a reference adds vs_reference
+    (positive = more than the reference). Cubase comes to the front during export; focus is restored after."""
+    return listen.listen(tracks or [], start or None, end or None, reference or None)
+
+
+@mcp.tool()
+def cubase_analyze_audio(path: str, reference: str = '') -> dict[str, Any]:
+    """Analyze an audio file (same measurements as cubase_listen), optionally compared with a reference file."""
+    result = listen.analyze(path)
+    if reference:
+        result['vs_reference'] = listen.compare(result, listen.analyze(reference))
+    return result
 
 
 @mcp.tool()
