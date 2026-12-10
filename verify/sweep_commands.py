@@ -1,6 +1,7 @@
 """逐一觸發 bridge 綁定的 key command，記錄每個指令有沒有可觀察的效果。
 
   verify/sweep_commands.py [--start N]    # 中途停下時從第 N 個接著跑
+  verify/sweep_commands.py --skipped      # 改跑平常跳過的寫檔類（Restart Application 除外），會留下測試檔
 
 只能在丟棄用的專案跑：指令會改軌道、事件、視窗與設定（刪除與關專案類已不綁定）。
 每個指令：觸發 → 比對前後狀態（transport、位置、tempo、選取軌道、軌道清單、Cubase 視窗）→ 記錄。
@@ -33,6 +34,9 @@ SKIP = {
      ('Edit', 'Save as Default'), ('Macro', 'Export Audio Mixdown Whole Song')}
 SKIP_NAME = re.compile(r'\b(export|freeze|bounce)\b', re.I)
 TOGGLE = re.compile(r'toggle|show/hide|on/off|open/close|activate|enable|lock|/', re.I)
+
+
+NEVER = {('File', 'Restart Application')}  # 會重啟 Cubase，使用者決定不跑
 
 
 def skipped(cat, name):
@@ -119,13 +123,18 @@ def stop_transport():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--start', type=int, default=0)
+    ap.add_argument('--skipped', action='store_true')
     args = ap.parse_args()
 
     cmds = json.loads((HERE.parent / 'commands.json').read_text())
-    todo = [(c, n) for c, n in cmds if not skipped(c, n)][args.start:]
+    if args.skipped:
+        todo = [(c, n) for c, n in cmds if skipped(c, n) and (c, n) not in NEVER][args.start:]
+    else:
+        todo = [(c, n) for c, n in cmds if not skipped(c, n)][args.start:]
     out_dir = HERE / 'results'
     out_dir.mkdir(exist_ok=True)
-    out = open(out_dir / f'commands-{time.strftime("%Y%m%d-%H%M%S")}.jsonl', 'w')
+    prefix = 'skipped' if args.skipped else 'commands'
+    out = open(out_dir / f'{prefix}-{time.strftime("%Y%m%d-%H%M%S")}.jsonl', 'w')
     print(f'{len(cmds)} bound, {len(cmds) - len([1 for c, n in cmds if not skipped(c, n)])} skipped, running {len(todo)}', flush=True)
 
     counts = {'effect': 0, 'dialog': 0, 'none': 0, 'error': 0}
