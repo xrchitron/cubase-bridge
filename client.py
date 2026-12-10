@@ -5,7 +5,7 @@
   "Lead Vox/Inserts/1/Compressor"    第 1 個 insert slot 裡的 plugin
   "Lead Vox/Strip/*/EQ"              channel strip 的 EQ 模組（"*" = 任一子物件）
   "Lead Vox/InputFilter"             pre-filter（low/high cut）
-  "@selected/..." "@transport/..." "@controlRoom/..." "@mixconsole/..."  從指定 base 的根物件開始
+  "@selected/..." "@transport/..." "@mixconsole/..."  從指定 base 的根物件開始
 """
 import json
 import pathlib
@@ -17,7 +17,7 @@ import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 URL = 'http://127.0.0.1:7788/'
-BASES = ('mixconsole', 'selected', 'transport', 'controlRoom')
+BASES = ('mixconsole', 'selected', 'transport')
 
 
 class CubaseError(Exception):

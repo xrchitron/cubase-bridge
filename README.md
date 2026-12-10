@@ -33,13 +33,14 @@ Cubase 裡：開一個專案 → Studio → MIDI Remote Manager → Reload Scrip
 ## 涵蓋的 MIDI Remote API 能力
 
 - **具名 host 值**（get/set/increment/decrement）：transport；選取軌道的 channel 值、pre-filter、EQ 4 段、sends、cue sends、quick controls、strip 模組、instrument slot、16 個 insert slot；焦點 plugin 視窗（開關 + 16 參數 bank）；focused quick controls；滑鼠下的值；control room（main/phones/cue/external input/talkback/monitor 與來源/目標選擇）。
+- **自訂 host 值** `custom.1`~`custom.8`：在 Cubase 的 MIDI Remote Mapping Assistant 指派給任意參數後就能讀寫（MIDI 軌參數等其他途徑碰不到的也行）。
 - **actions**：上/下一軌、mixer bank 翻頁/位移、焦點 plugin 切換與參數 bank 翻頁。
 - **key commands**：`Key Commands.xml` 全部（Cubase 16 約 2100 個）。
 - **時間**：primary/secondary 的游標與 cycle 左右 locator 讀寫、tempo 讀寫。
-- **DirectAccess**：mixconsole / selected / transport / controlRoom 物件樹、所有參數（含預設值、單位、automatable、edit lock）、plugin 清單/載入/清除，以及任意 DirectAccess 函式。
+- **DirectAccess**：mixconsole / selected / transport 物件樹、所有參數（含預設值、單位、automatable、edit lock）、plugin 清單/載入/清除，以及任意 DirectAccess 函式。
 - **app 資訊**：版本、slot 數、control room channel 數。
 
-未涵蓋：mapping page / sub page 的切換（bridge 只有一個 page，沒有用途）；`makeHostValueVariable`（API 沒有提供取得 `HostObjectUndefined` 的途徑）。
+未涵蓋：mapping page / sub page 的切換。這是給實體控制器切換多層配置用的；bridge 只有一個 page，沒有可切換的對象。
 
 ## 已知限制
 
@@ -48,9 +49,9 @@ Cubase 裡：開一個專案 → Studio → MIDI Remote Manager → Reload Scrip
 - Cubase 16 的 mixconsole `getChildObjectID` 會漏 channel、重複最後一個；軌道清單因此改走 64 channel 的 mixer bank zone。
 - 開關與列舉參數只吃 process value（0~1），顯示文字無效。
 - 透過具名值（surface 綁定）設的值與 key command，Cubase 下一輪才套用；`client.set_value` / MCP 會等一輪（0.2 s）再讀回。DirectAccess `setParam` 是同步的。
-- Control Room 的值需要在 Studio → Audio Connections 啟用 Control Room 才有內容；沒啟用時都是空的，`@controlRoom` 會落到 VST Mixer 根物件。
+- Control Room 的值需要在 Studio → Audio Connections 啟用 Control Room 才有內容。DirectAccess 對 Control Room 只回 VST Mixer 根物件，所以 Control Room 只走 `controlRoom.*` 具名值。`controlRoom.main.*` 在實測環境（只設了 Monitor、沒有 Main 以外的設定）讀不到值。
 
 ## 實測（Cubase 16.0.5）
 
 transport（play/stop/cycle/metronome）、tempo、cursor 與 cycle locator、key command、選取軌道的 channel/EQ/pre-filter/send/insert 值、焦點 plugin 開關與參數 bank、step、track 與 focusPlugin action、插拔 plugin（Frequency、Limiter、Compressor）、物件路徑讀寫、DirectAccess 任意函式、全部 20 個 MCP tool 都在真實專案上跑過。
-Control Room 因測試環境沒啟用而未實測；quick controls、滑鼠下的值在測試時沒有指派對象，只確認綁定存在。
+Control Room 全域值（reference level、dim、talkback、外部來源/監聽目標選擇）讀寫與 step 實測可用。key command 實測 17 個（toggle 開關、locator、播放），機制相同。quick controls、滑鼠下的值、`custom.*` 需要使用者先指派對象，測試時尚未指派。

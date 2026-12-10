@@ -123,6 +123,10 @@ bindKeys('transport', tv, ['mStart', 'mStop', 'mRecord', 'mRewind', 'mForward', 
 // 選取中的軌道
 var sel = host.mTrackSelection.mMixerChannel
 bindKeys('track', sel.mValue, CHANNEL_KEYS)
+for (var vc = 0; vc < 2; vc++) {
+    bindValue('track.vuChannel' + (vc + 1), sel.mValue.getVUChannelMeterByChannelIndex(vc))
+    bindValue('track.vuChannelMax' + (vc + 1), sel.mValue.getVUMeterMaxByChannelIndex(vc))
+}
 bindKeys('track.preFilter', sel.mPreFilter, PREFILTER_KEYS)
 for (var b = 1; b <= 4; b++) bindKeys('track.eq' + b, sel.mChannelEQ['mBand' + b], EQ_BAND_KEYS)
 for (var s = 0; s < defaults.getNumberOfSendSlots(); s++) bindKeys('track.send' + (s + 1), sel.mSends.getByIndex(s), SEND_KEYS)
@@ -190,6 +194,10 @@ for (var ei = 0; ei < defaults.getMaxControlRoomExternalInputChannels(); ei++) {
 for (var mi = 0; mi < defaults.getMaxControlRoomMonitorChannels(); mi++) {
     bindValue('controlRoom.selectTargetMonitor' + (mi + 1), cr.getSelectTargetMonitorValueByIndex(mi))
 }
+
+// 自訂 host 值：使用者在 MIDI Remote Mapping Assistant 把 custom.N 指派給任意 Cubase 參數後即可讀寫
+var CUSTOM_COUNT = 8
+for (var cu = 0; cu < CUSTOM_COUNT; cu++) bindValue('custom.' + (cu + 1), page.mCustom.makeHostValueVariable('custom.' + (cu + 1)))
 
 // ---------- mixer bank：channel 清單 ----------
 // mixconsole 的 getChildObjectID 會漏掉 channel、重複回最後一個（Cubase 16 實測），
@@ -273,8 +281,7 @@ sel.mOnTitleChange = function (dev, mapping, title) {
 var daBases = {
     selected: host.makeDirectAccess(sel),
     mixconsole: host.makeDirectAccess(host.mMixConsole),
-    transport: host.makeDirectAccess(host.mTransport),
-    controlRoom: host.makeDirectAccess(cr)
+    transport: host.makeDirectAccess(host.mTransport)
 }
 
 page.mOnActivate = function (dev, mapping) {
