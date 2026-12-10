@@ -1,0 +1,169 @@
+"""Cubase MCP server（stdio）：把 Agent Bridge 的能力開成 MCP tools。
+
+bridge daemon 沒在跑會自動在背景啟動；Cubase 端要已載入 Agent Bridge MIDI Remote script 且開著專案。
+"""
+from typing import Any, Literal
+
+from mcp.server.mcpserver import MCPServer
+
+import client as cb
+
+INSTRUCTIONS = """\
+Control a running Cubase (Pro 16) through its MIDI Remote API. No screen control is involved.
+
+Five ways to act, from most to least specific:
+- Object paths (cubase_inspect / cubase_set_param / plugin tools): every mixer channel and everything inside it.
+  Paths are "/"-separated and each segment matches a child's title or type, case-insensitive; "*" matches any child.
+  Examples: "Lead Vox", "Lead Vox/Inserts/1/Compressor", "Lead Vox/Strip/*/EQ", "Lead Vox/InputFilter",
+  "Lead Vox/Sends/1". Paths may start at a base: "@controlRoom/...", "@transport/...", "@selected/...".
+  Values: a string sets the display value ("-6", "3000", "4.00"); a number sets the normalized process value 0..1.
+  On/Off switches and enum params (filter slope, EQ type) only accept process values, e.g. 1 = On.
+- Named host values (cubase_list_values / cubase_set_value / cubase_step_value): transport.*, track.* (selected
+  track incl. preFilter, eq1-4, sends, cue sends, quick controls, strip modules, inserts, instrument),
+  focusPlugin.* (plugin window in focus, 16-param bank), focusQC.*, mouse.*, controlRoom.*. Values are 0..1.
+- Actions (cubase_action): track.next/prev, bank.*, focusPlugin.prev/next/prevBank/nextBank/...
+- Key commands (cubase_find_commands, cubase_command): every command in Cubase's Key Commands list (~2100).
+  Commands that open a dialog (Add Track, Export, Save As...) leave the dialog open for the user; prefer
+  dialog-free routes (e.g. select a track, Project/Duplicate Tracks, then rename via its "Name" parameter).
+- Raw DirectAccess (cubase_direct_access) for anything else the API offers.
+
+Tracks: cubase_tracks lists mixer channels (MIDI tracks have no mixer channel and do not appear).
+Always inspect before setting unfamiliar parameters, and read back the returned display value.
+"""
+
+mcp = MCPServer('cubase', instructions=INSTRUCTIONS)
+
+
+@mcp.tool()
+def cubase_status() -> dict[str, Any]:
+    """Transport state, position/cycle locators, tempo, selected track, plugins in the selected track's slots."""
+    return cb.call('status')
+
+
+@mcp.tool()
+def cubase_info() -> dict[str, Any]:
+    """Cubase app/version, slot counts, control room channel counts, number of bound commands and values, action names."""
+    return cb.call('info')
+
+
+@mcp.tool()
+def cubase_transport(action: Literal['play', 'stop', 'record', 'rewind', 'forward', 'cycle', 'metronome'],
+                     on: bool = True) -> dict[str, Any]:
+    """Transport control. play/stop/record/rewind/forward press the button (on=False releases rewind/forward);
+    cycle and metronome switch on or off."""
+    name = {'play': 'start'}.get(action, action)
+    name = {'cycle': 'cycleActive', 'metronome': 'metronomeActive'}.get(name, name)
+    return cb.set_value(f'transport.{name}', 1 if on else 0)
+
+
+@mcp.tool()
+def cubase_locate(time: str, target: Literal['position', 'cycleLeft', 'cycleRight'] = 'position',
+                  display: Literal['primary', 'secondary'] = 'primary') -> dict[str, Any]:
+    """Move the project cursor or a cycle locator. time uses the display's current format, as cubase_status shows
+    it (e.g. "5. 1. 1.  0" in Bars+Beats)."""
+    return cb.call('setTime', time=time, target=target, display=display)
+
+
+@mcp.tool()
+def cubase_set_tempo(bpm: float) -> dict[str, Any]:
+    """Set the project tempo in BPM."""
+    return cb.call('setTempo', bpm=bpm)
+
+
+@mcp.tool()
+def cubase_find_commands(query: str) -> list[dict[str, str]]:
+    """Search Cubase key commands by text in "Category/Name" (case-insensitive)."""
+    return cb.find_commands(query)
+
+
+@mcp.tool()
+def cubase_command(category: str, name: str) -> dict[str, Any]:
+    """Run a key command exactly as listed by cubase_find_commands."""
+    return cb.call('command', category=category, name=name)
+
+
+@mcp.tool()
+def cubase_list_values(prefix: str = '') -> dict[str, Any]:
+    """Read named host values whose name starts with prefix (e.g. "transport.", "track.eq2", "controlRoom.main").
+    Each has value (0..1), display text and title."""
+    return cb.call('values', prefix=prefix)
+
+
+@mcp.tool()
+def cubase_set_value(name: str, value: float) -> dict[str, Any]:
+    """Set a named host value to a normalized 0..1 value; returns the value read back."""
+    return cb.set_value(name, value)
+
+
+@mcp.tool()
+def cubase_step_value(name: str, steps: int = 1) -> dict[str, Any]:
+    """Increment (steps > 0) or decrement (steps < 0) a named host value by Cubase's own step size."""
+    return cb.step_value(name, steps)
+
+
+@mcp.tool()
+def cubase_action(name: str) -> dict[str, Any]:
+    """Trigger a host action (names from cubase_info: track.next, track.prev, bank.*, focusPlugin.*)."""
+    return cb.call('action', name=name)
+
+
+@mcp.tool()
+def cubase_tracks() -> list[dict[str, Any]]:
+    """List mixer channels (audio, instrument, sampler, FX, group, VCA, input, output) with id, type, visibility, color."""
+    return cb.channels()
+
+
+@mcp.tool()
+def cubase_select_track(name: str) -> dict[str, Any]:
+    """Select a track by name (replaces the current selection)."""
+    return cb.select_track(name)
+
+
+@mcp.tool()
+def cubase_inspect(path: str, depth: int = 1) -> dict[str, Any]:
+    """Show an object's children (to `depth`) and all its parameters (tag, title, value, display, units, default)."""
+    return cb.inspect(path, depth)
+
+
+@mcp.tool()
+def cubase_set_param(path: str, param: str, value: str | float) -> dict[str, Any]:
+    """Set a parameter of the object at path. param is the parameter title (or tag). value: string = display
+    value ("-6", "3000", "4.00"); number = normalized process value 0..1 (needed for On/Off and enum params)."""
+    return cb.set_param(path, param, value)
+
+
+@mcp.tool()
+def cubase_list_plugins(slot_path: str, query: str = '') -> list[dict[str, Any]]:
+    """Plugins loadable into a slot (e.g. "Bass/Inserts/2"), filtered by name/vendor/category text."""
+    return cb.plugins(slot_path, query)
+
+
+@mcp.tool()
+def cubase_load_plugin(slot_path: str, plugin: str) -> dict[str, Any]:
+    """Load a plugin (exact name, unique partial name, or uid) into a slot, replacing what is there."""
+    return cb.load_plugin(slot_path, plugin)
+
+
+@mcp.tool()
+def cubase_clear_slot(slot_path: str) -> dict[str, Any]:
+    """Remove the plugin from a slot."""
+    return cb.clear_slot(slot_path)
+
+
+@mcp.tool()
+def cubase_direct_access(fn: str, args: list[Any] | None = None,
+                         base: Literal['mixconsole', 'selected', 'transport', 'controlRoom'] = 'mixconsole',
+                         plugin_manager: bool = False) -> dict[str, Any]:
+    """Call any MIDI Remote DirectAccess function (or its plugin manager's) directly; activeMapping is supplied.
+    E.g. fn="getObjectUniqueIDString", args=[466]; fn="setParameterEditLockState", args=[466, 1025, true]."""
+    return {'result': cb.call('da', fn=fn, args=args or [], base=base, pluginManager=plugin_manager)}
+
+
+@mcp.tool()
+def cubase_events() -> list[dict[str, Any]]:
+    """Recent events pushed by Cubase (selected track changes, script ready)."""
+    return cb.events()
+
+
+if __name__ == '__main__':
+    mcp.run()

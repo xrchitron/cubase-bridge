@@ -1,0 +1,56 @@
+# Agent Bridge for Cubase
+
+讓 AI agent（或任何程式）不靠畫面操作 Cubase Pro：透過 Cubase 的 MIDI Remote API，以 sysex 傳 JSON-RPC。
+
+```
+agent ─MCP─> mcp_server.py ─HTTP─> bridge.py ─虛擬 MIDI port─> Cubase「Agent / Bridge」MIDI Remote script
+                 (client.py)        127.0.0.1:7788   Agent To Cubase / Cubase To Agent
+```
+
+## 檔案
+
+| 檔案 | 用途 |
+|---|---|
+| `template.js` | MIDI Remote script 原始碼（`__COMMANDS__` 由產生器填入） |
+| `gen_script.py` | 從 template + `Key Commands.xml` 產生 `Local/agent/bridge/agent_bridge.js`，並寫 `commands.json` |
+| `bridge.py` | daemon：虛擬 MIDI port + HTTP；client 找不到它會自動在背景啟動（log 在 `bridge.log`） |
+| `client.py` | Python API：RPC、物件路徑解析、plugin 載入 |
+| `mcp_server.py` | MCP server（stdio），20 個 `cubase_*` tools |
+| `cubase.py` | CLI，手動測試用 |
+| `recipes/` | 批次工作範例（`vocal_chain.py`） |
+
+## 安裝
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install python-rtmidi mcp
+.venv/bin/python gen_script.py            # 產生並安裝 MIDI Remote script
+claude mcp add --scope user cubase -- "$PWD/.venv/bin/python" "$PWD/mcp_server.py"
+```
+
+Cubase 裡：開一個專案 → Studio → MIDI Remote Manager → Reload Scripts。bridge daemon 跑著時，Cubase 會自動偵測到 `Agent / Bridge`。
+改了 `template.js` 或 Key Commands 之後，重跑 `gen_script.py` 並在 Cubase 手動 Reload Scripts（透過 bridge 觸發 reload 指令無效）。
+
+## 涵蓋的 MIDI Remote API 能力
+
+- **具名 host 值**（get/set/increment/decrement）：transport；選取軌道的 channel 值、pre-filter、EQ 4 段、sends、cue sends、quick controls、strip 模組、instrument slot、16 個 insert slot；焦點 plugin 視窗（開關 + 16 參數 bank）；focused quick controls；滑鼠下的值；control room（main/phones/cue/external input/talkback/monitor 與來源/目標選擇）。
+- **actions**：上/下一軌、mixer bank 翻頁/位移、焦點 plugin 切換與參數 bank 翻頁。
+- **key commands**：`Key Commands.xml` 全部（Cubase 16 約 2100 個）。
+- **時間**：primary/secondary 的游標與 cycle 左右 locator 讀寫、tempo 讀寫。
+- **DirectAccess**：mixconsole / selected / transport / controlRoom 物件樹、所有參數（含預設值、單位、automatable、edit lock）、plugin 清單/載入/清除，以及任意 DirectAccess 函式。
+- **app 資訊**：版本、slot 數、control room channel 數。
+
+未涵蓋：mapping page / sub page 的切換（bridge 只有一個 page，沒有用途）；`makeHostValueVariable`（API 沒有提供取得 `HostObjectUndefined` 的途徑）。
+
+## 已知限制
+
+- 會開對話框的 key command（Add Track、Export…）只能由使用者操作對話框。
+- MIDI 軌沒有 mixer channel，不在軌道清單裡。
+- Cubase 16 的 mixconsole `getChildObjectID` 會漏 channel、重複最後一個；軌道清單因此改走 64 channel 的 mixer bank zone。
+- 開關與列舉參數只吃 process value（0~1），顯示文字無效。
+- 透過具名值（surface 綁定）設的值與 key command，Cubase 下一輪才套用；`client.set_value` / MCP 會等一輪（0.2 s）再讀回。DirectAccess `setParam` 是同步的。
+- Control Room 的值需要在 Studio → Audio Connections 啟用 Control Room 才有內容；沒啟用時都是空的，`@controlRoom` 會落到 VST Mixer 根物件。
+
+## 實測（Cubase 16.0.5）
+
+transport（play/stop/cycle/metronome）、tempo、cursor 與 cycle locator、key command、選取軌道的 channel/EQ/pre-filter/send/insert 值、焦點 plugin 開關與參數 bank、step、track 與 focusPlugin action、插拔 plugin（Frequency、Limiter、Compressor）、物件路徑讀寫、DirectAccess 任意函式、全部 20 個 MCP tool 都在真實專案上跑過。
+Control Room 因測試環境沒啟用而未實測；quick controls、滑鼠下的值在測試時沒有指派對象，只確認綁定存在。
