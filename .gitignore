@@ -2,3 +2,4 @@
 __pycache__/
 bridge.log
 commands.json
+verify/results/

@@ -18,6 +18,7 @@ agent ─MCP─> mcp_server.py ─HTTP─> bridge.py ─虛擬 MIDI port─> Cub
 | `mcp_server.py` | MCP server（stdio），20 個 `cubase_*` tools |
 | `cubase.py` | CLI，手動測試用 |
 | `recipes/` | 批次工作範例（`vocal_chain.py`） |
+| `verify/sweep_commands.py` | 逐一觸發所有綁定的 key command 並記錄效果（只在丟棄用的專案跑；結果在 `verify/results/`，不進 git） |
 
 ## 安裝
 
@@ -55,4 +56,4 @@ Cubase 裡：開一個專案 → Studio → MIDI Remote Manager → Reload Scrip
 ## 實測（Cubase 16.0.5）
 
 transport（play/stop/cycle/metronome）、tempo、cursor 與 cycle locator、key command、選取軌道的 channel/EQ/pre-filter/send/insert 值、焦點 plugin 開關與參數 bank、step、track 與 focusPlugin action、插拔 plugin（Frequency、Limiter、Compressor）、物件路徑讀寫、DirectAccess 任意函式、全部 20 個 MCP tool 都在真實專案上跑過。
-Control Room 全域值（reference level、dim、talkback、外部來源/監聽目標選擇）讀寫與 step 實測可用。key command 實測 17 個（toggle 開關、locator、播放），機制相同。Quick controls（`track.qc*`、`focusQC.*`）讀寫與 step 實測可用；滑鼠下的值實測可讀寫（停在 Bass Pan 上：C → L50 → C）；`custom.*` 指派後實測可讀寫（step 對它沒有作用）；VU meter 用 TestGenerator 實測可讀。
+Control Room 全域值（reference level、dim、talkback、外部來源/監聽目標選擇）讀寫與 step 實測可用。key command：`verify/sweep_commands.py` 逐一觸發綁定的 2018 個中的 1960 個（58 個會寫檔、匯出、freeze 的不跑），Cubase 端全部回報已觸發、0 錯誤；149 個有可觀察的變化（transport、位置、tempo、選取軌道、軌道清單、視窗），54 個跳出對話框（腳本送 Esc，Esc 無效時按 Cancel / No / OK），其餘的變化不在觀察範圍（偏好設定、編輯器內操作等）。開關類觸發兩次都還原，例外是 Shuttle Play（不是開關）、空 insert 格的編輯器、VariAudio 的 Smart Control / Pitch Snap 模式切換（第二次沒切回，原因未查）。Quick controls（`track.qc*`、`focusQC.*`）讀寫與 step 實測可用；滑鼠下的值實測可讀寫（停在 Bass Pan 上：C → L50 → C）；`custom.*` 指派後實測可讀寫（step 對它沒有作用）；VU meter 用 TestGenerator 實測可讀。
