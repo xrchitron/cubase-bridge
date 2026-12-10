@@ -100,24 +100,14 @@ var CR_CHANNEL_KEYS = ['mLevelValue', 'mMuteValue', 'mBypassInserts', 'mSelectSo
     'mMetronomeClickActiveValue', 'mMetronomeClickLevelValue', 'mMetronomeClickPanValue',
     'mReferenceLevelEnabledValue', 'mSelectSourceAuxValue', 'mTalkbackEnabledValue', 'mTalkbackLevelValue']
 
-// Control Room 各 channel（main/phones/cue/…）的值綁在 custom variable 上不會動（Cubase 16 實測），
-// 論壇上可用的例子都綁在真的 fader 上，所以這些值各配一個 fader，排在 custom 旋鈕下方。
-var crFaderCount = 0
-function crFader() {
-    var x = crFaderCount % 48
-    var y = 3 + Math.floor(crFaderCount / 48) * 3
-    crFaderCount++
-    return surface.makeFader(x, y, 1, 3).mSurfaceValue
-}
-
 // 只綁 channel 實際有的 key（control room 各種 channel 的值集合不同）
 function bindCrChannel(prefix, chan, keys) {
     for (var i = 0; i < keys.length; i++) {
-        if (chan[keys[i]] !== undefined) bindValue(prefix + '.' + short(keys[i]), chan[keys[i]], crFader())
+        if (chan[keys[i]] !== undefined) bindValue(prefix + '.' + short(keys[i]), chan[keys[i]])
     }
     if (chan.getSelectSourceCueValueByIndex) {
         for (var c = 0; c < defaults.getMaxControlRoomCueChannels(); c++) {
-            bindValue(prefix + '.selectSourceCue' + (c + 1), chan.getSelectSourceCueValueByIndex(c), crFader())
+            bindValue(prefix + '.selectSourceCue' + (c + 1), chan.getSelectSourceCueValueByIndex(c))
         }
     }
 }

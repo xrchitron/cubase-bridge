@@ -50,9 +50,9 @@ Cubase 裡：開一個專案 → Studio → MIDI Remote Manager → Reload Scrip
 - 開關與列舉參數只吃 process value（0~1），顯示文字無效。
 - 透過具名值（surface 綁定）設的值與 key command，Cubase 下一輪才套用；`client.set_value` / MCP 會等一輪（0.2 s）再讀回。DirectAccess `setParam` 是同步的。
 - 偶發單次請求逾時（Cubase 忙碌時），重送即成功；逾時的請求可能已經在 Cubase 生效，非冪等操作重送前先讀狀態。
-- Control Room 的值需要在 Studio → Audio Connections 啟用 Control Room 才有內容。各 channel（main/phones/cue/外部輸入/talkback/monitor）的值綁在 custom variable 上不會動，所以改綁在控制器面板上的 fader。DirectAccess 對 Control Room 根物件只回 VST Mixer；`@controlRoomMain` 才有 main channel 的參數。
+- Control Room 的值需要在 Studio → Audio Connections 啟用 Control Room 才有內容。各 channel（main/phones/cue/外部輸入/talkback/monitor）的值只有在 Cubase 有建立該 Control Room channel 物件時才有內容；實測環境的 main channel 物件不存在（DirectAccess base ID = -1），所以這些值全空，改綁 fader 也一樣。DirectAccess 對 Control Room 根物件只回 VST Mixer；main channel 存在時 `@controlRoomMain` 才有參數（論壇回報約 11 個）。
 
 ## 實測（Cubase 16.0.5）
 
 transport（play/stop/cycle/metronome）、tempo、cursor 與 cycle locator、key command、選取軌道的 channel/EQ/pre-filter/send/insert 值、焦點 plugin 開關與參數 bank、step、track 與 focusPlugin action、插拔 plugin（Frequency、Limiter、Compressor）、物件路徑讀寫、DirectAccess 任意函式、全部 20 個 MCP tool 都在真實專案上跑過。
-Control Room 全域值（reference level、dim、talkback、外部來源/監聽目標選擇）讀寫與 step 實測可用。key command 實測 17 個（toggle 開關、locator、播放），機制相同。Quick controls（`track.qc*`、`focusQC.*`）讀寫與 step 實測可用；滑鼠下的值實測可讀（寫入會改到滑鼠剛好指著的參數，未測）；`custom.*` 指派後實測可讀寫（step 對它沒有作用）；VU meter 用 TestGenerator 實測可讀。
+Control Room 全域值（reference level、dim、talkback、外部來源/監聽目標選擇）讀寫與 step 實測可用。key command 實測 17 個（toggle 開關、locator、播放），機制相同。Quick controls（`track.qc*`、`focusQC.*`）讀寫與 step 實測可用；滑鼠下的值實測可讀寫（停在 Bass Pan 上：C → L50 → C）；`custom.*` 指派後實測可讀寫（step 對它沒有作用）；VU meter 用 TestGenerator 實測可讀。
