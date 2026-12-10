@@ -49,6 +49,7 @@ Cubase 裡：開一個專案 → Studio → MIDI Remote Manager → Reload Scrip
 - Cubase 16 的 mixconsole `getChildObjectID` 會漏 channel、重複最後一個；軌道清單因此改走 64 channel 的 mixer bank zone。
 - 開關與列舉參數只吃 process value（0~1），顯示文字無效。
 - 透過具名值（surface 綁定）設的值與 key command，Cubase 下一輪才套用；`client.set_value` / MCP 會等一輪（0.2 s）再讀回。DirectAccess `setParam` 是同步的。
+- 偶發單次請求逾時（Cubase 忙碌時），重送即成功；逾時的請求可能已經在 Cubase 生效，非冪等操作重送前先讀狀態。
 - Control Room 的值需要在 Studio → Audio Connections 啟用 Control Room 才有內容。DirectAccess 對 Control Room 只回 VST Mixer 根物件，所以 Control Room 只走 `controlRoom.*` 具名值。`controlRoom.main.*` 在實測環境（只設了 Monitor、沒有 Main 以外的設定）讀不到值。
 
 ## 實測（Cubase 16.0.5）

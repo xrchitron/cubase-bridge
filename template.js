@@ -75,9 +75,9 @@ function bindValue(name, hostValue) {
     valueNames.push(name)
 }
 
-// 'mVolume' -> 'volume'
+// 'mVolume' -> 'volume'，'mVUMeterMax' -> 'vuMeterMax'（開頭的大寫縮寫整段轉小寫）
 function short(key) {
-    return key.charAt(1).toLowerCase() + key.slice(2)
+    return key.slice(1).replace(/^[A-Z]+(?=[A-Z][a-z]|$)|^[A-Z]/, function (head) { return head.toLowerCase() })
 }
 
 function bindKeys(prefix, obj, keys) {
