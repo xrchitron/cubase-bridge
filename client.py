@@ -6,6 +6,7 @@
   "Lead Vox/Strip/*/EQ"              channel strip 的 EQ 模組（"*" = 任一子物件）
   "Lead Vox/InputFilter"             pre-filter（low/high cut）
   "@selected/..." "@transport/..." "@mixconsole/..." "@controlRoomMain/..."  從指定 base 的根物件開始
+  "#2045/..."                       從物件 ID 開始（ID 用 find_objects 找；Control Room 的 monitor/talkback/外部輸入只能這樣到）
 """
 import json
 import pathlib
@@ -115,7 +116,9 @@ def resolve(path):
     parts = [p for p in path.split('/') if p]
     if not parts:
         raise CubaseError('empty path')
-    if parts[0].startswith('@'):
+    if parts[0].startswith('#'):
+        base, obj_id = 'mixconsole', int(parts[0][1:])
+    elif parts[0].startswith('@'):
         base = parts[0][1:]
         if base not in BASES:
             raise CubaseError(f'unknown base "{base}"; bases: {", ".join(BASES)}')
@@ -140,6 +143,11 @@ def _walk(base, obj_id, segs):
             if found is not None:
                 return found
     return None
+
+
+def find_objects(pattern):
+    """依標題（regex，不分大小寫）找 DirectAccess 物件 -> [{id, title, type, params}]。"""
+    return call('findObjects', base='mixconsole', pattern=pattern)
 
 
 def inspect(path, depth=1):

@@ -498,7 +498,22 @@ var methods = {
         var d = da(p.base)
         var target = p.pluginManager ? d.mPluginManager : d
         if (typeof target[p.fn] !== 'function') throw new Error('unknown DirectAccess function: ' + p.fn)
-        return target[p.fn].apply(target, [gMapping].concat(p.args || []))
+        var r = target[p.fn].apply(target, [gMapping].concat(p.args || []))
+        return r === undefined ? null : r  // void 函式（set…）也要有 result 欄位
+    },
+    // 依標題找物件。物件 ID 是全域的，任何 base 都能讀寫；Control Room 的 monitor/talkback/外部輸入
+    // channel 只能這樣找到（getMonitorChannelByIndex 等在 Cubase 16 回不到物件）。
+    // 不存在的 ID 標題是空字串；ID 有空洞，連續 1000 個空的才停。
+    findObjects: function (dev, p) {
+        var d = da(p.base), re = new RegExp(p.pattern, 'i'), out = [], empty = 0
+        for (var id = 0; empty < 1000; id++) {
+            var t = d.getObjectTitle(gMapping, id)
+            empty = t ? 0 : empty + 1
+            if (t && re.test(t)) {
+                out.push({ id: id, title: t, type: d.getObjectTypeName(gMapping, id), params: d.getNumberOfParameters(gMapping, id) })
+            }
+        }
+        return out
     }
 }
 

@@ -15,8 +15,11 @@ Five ways to act, from most to least specific:
 - Object paths (cubase_inspect / cubase_set_param / plugin tools): every mixer channel and everything inside it.
   Paths are "/"-separated and each segment matches a child's title or type, case-insensitive; "*" matches any child.
   Examples: "Lead Vox", "Lead Vox/Inserts/1/Compressor", "Lead Vox/Strip/*/EQ", "Lead Vox/InputFilter",
-  "Lead Vox/Sends/1". Paths may start at a base: "@transport/...", "@selected/...", "@controlRoomMain/...".
-  Control Room: controlRoom.* named values, plus "@controlRoomMain" for the main channel's DirectAccess params.
+  "Lead Vox/Sends/1". Paths may start at a base: "@transport/...", "@selected/...", "@controlRoomMain/...",
+  or at an object id from cubase_find_objects: "#2045/...".
+  Control Room: controlRoom.* named values for main/phones/cue; "@controlRoomMain" for the main channel's params.
+  Monitor, talkback and external input channels have no named values in Cubase 16: find them with
+  cubase_find_objects("talkback|ext\\.|monitor") and use "#<id>" paths.
   Values: a string sets the display value ("-6", "3000", "4.00"); a number sets the normalized process value 0..1.
   On/Off switches and enum params (filter slope, EQ type) only accept process values, e.g. 1 = On.
 - Named host values (cubase_list_values / cubase_set_value / cubase_step_value): transport.*, track.* (selected
@@ -120,6 +123,13 @@ def cubase_tracks() -> list[dict[str, Any]]:
 def cubase_select_track(name: str) -> dict[str, Any]:
     """Select a track by name (replaces the current selection)."""
     return cb.select_track(name)
+
+
+@mcp.tool()
+def cubase_find_objects(pattern: str) -> list[dict[str, Any]]:
+    """Find DirectAccess objects anywhere in Cubase by title (case-insensitive regex), e.g. "talkback|ext\\.|monitor"
+    for Control Room channels. Returns [{id, title, type, params}]; use the id as a path: "#2045", "#1222/Inserts"."""
+    return cb.find_objects(pattern)
 
 
 @mcp.tool()
