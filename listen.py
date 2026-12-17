@@ -58,10 +58,10 @@ def _wait_for_export(since):
     last = None
     while time.time() < deadline:
         time.sleep(1)
-        if ui.dialog_open():
-            text = ui.dialog_text()
+        dialog = ui.dialog()
+        if dialog:
             ui.press_escape()
-            raise cb.CubaseError(f'export stopped by a Cubase dialog, cancelled it: {text!r}')
+            raise cb.CubaseError(f'export stopped by a Cubase dialog, cancelled it: {dialog}')
         if any(title == 'Export Audio Mixdown' for title, _ in ui.windows()):
             continue
         files = _new_audio_files(since)
@@ -82,22 +82,20 @@ def export(track='Stereo Out', start=None, end=None):
         cb.call('setTime', time=start, target='cycleLeft')
     if end:
         cb.call('setTime', time=end, target='cycleRight')
-    front = ui.frontmost()
     try:
-        ui.activate(ui.cubase_bundle_id())
-        cb.select_track(track)
-        since = time.time()
-        for cat, name in [('File', 'Export Audio Mixdown'), ('Audio Export', 'Sync Channel Selection with Mixer'),
-                          ('Audio Export', 'Perform Audio Export')]:
-            cb.call('command', category=cat, name=name)
-            time.sleep(1)
-        files = _wait_for_export(since)
+        with ui.cubase_in_front(settle=0):
+            cb.select_track(track)
+            since = time.time()
+            for cat, name in [('File', 'Export Audio Mixdown'), ('Audio Export', 'Sync Channel Selection with Mixer'),
+                              ('Audio Export', 'Perform Audio Export')]:
+                cb.call('command', category=cat, name=name)
+                time.sleep(1)
+            files = _wait_for_export(since)
     finally:
         cb.call('setTime', time=cycle['cycleLeft']['time'], target='cycleLeft')
         cb.call('setTime', time=cycle['cycleRight']['time'], target='cycleRight')
         if selected:
             cb.select_track(selected)
-        ui.activate(front)
     # 匯出期間別的程式剛好也寫了音檔就會有兩個以上：這時什麼都不搬，免得搬走使用者的檔案
     if len(files) != 1:
         raise cb.CubaseError(f'expected one exported file, found {[str(p) for p in files]}; nothing was moved')

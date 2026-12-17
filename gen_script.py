@@ -5,7 +5,7 @@ import pathlib
 import xml.etree.ElementTree as ET
 
 HERE = pathlib.Path(__file__).parent
-KEY_COMMANDS = pathlib.Path.home() / 'Library/Preferences/Cubase 16/Key Commands.xml'
+PREFS = pathlib.Path.home() / 'Library/Preferences'
 TARGET = pathlib.Path.home() / 'Documents/Steinberg/Cubase/MIDI Remote/Driver Scripts/Local/agent/bridge/agent_bridge.js'
 
 
@@ -22,8 +22,17 @@ def excluded(category, name):
     return (category, name) in CLOSE_PROJECT or bool(DESTRUCTIVE.search(name))
 
 
+def key_commands_file():
+    """最新版 Cubase 的 Key Commands.xml（~/Library/Preferences/Cubase <版本>/），版本號不寫死。"""
+    found = {int(m.group(1)): p for p in PREFS.glob('Cubase */Key Commands.xml')
+             if (m := re.fullmatch(r'Cubase (\d+)', p.parent.name))}
+    if not found:
+        raise SystemExit(f'no Key Commands.xml under {PREFS}/Cubase <version>/; open Cubase once to create it')
+    return found[max(found)]
+
+
 def load_commands():
-    root = ET.parse(KEY_COMMANDS).getroot()
+    root = ET.parse(key_commands_file()).getroot()
     out = []
     for cat in root.find("list[@name='Categories']"):
         cat_name = cat.find("string[@name='Name']").get('value')
