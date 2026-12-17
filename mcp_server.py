@@ -2,10 +2,12 @@
 
 bridge daemon 沒在跑會自動在背景啟動；Cubase 端要已載入 Agent Bridge MIDI Remote script 且開著專案。
 """
+import functools
 import time
 from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 import client as cb
 import listen
@@ -50,19 +52,33 @@ Always inspect before setting unfamiliar parameters, and read back the returned 
 mcp = MCPServer('cubase', instructions=INSTRUCTIONS)
 
 
-@mcp.tool()
+def tool():
+    """@mcp.tool()，但 CubaseError / UIError 轉成 ToolError。SDK 只把 ToolError 的訊息交給 agent，其他例外都當成
+    crash，agent 只看到 "Error executing tool <name>"，看不到「沒有權限」「Cubase 沒回應」這類提示。"""
+    def register(fn):
+        @functools.wraps(fn)
+        def run(*args, **kwargs):
+            try:
+                return fn(*args, **kwargs)
+            except (cb.CubaseError, ui.UIError) as e:
+                raise ToolError(str(e)) from e
+        return mcp.tool()(run)
+    return register
+
+
+@tool()
 def cubase_status() -> dict[str, Any]:
     """Transport state, position/cycle locators, tempo, selected track, plugins in the selected track's slots."""
     return cb.call('status')
 
 
-@mcp.tool()
+@tool()
 def cubase_info() -> dict[str, Any]:
     """Cubase app/version, slot counts, control room channel counts, number of bound commands and values, action names."""
     return cb.call('info')
 
 
-@mcp.tool()
+@tool()
 def cubase_transport(action: Literal['play', 'stop', 'record', 'rewind', 'forward', 'cycle', 'metronome'],
                      on: bool = True) -> dict[str, Any]:
     """Transport control. play/stop/record/rewind/forward press the button (on=False releases rewind/forward);
@@ -72,7 +88,7 @@ def cubase_transport(action: Literal['play', 'stop', 'record', 'rewind', 'forwar
     return cb.set_value(f'transport.{name}', 1 if on else 0)
 
 
-@mcp.tool()
+@tool()
 def cubase_locate(time: str, target: Literal['position', 'cycleLeft', 'cycleRight'] = 'position',
                   display: Literal['primary', 'secondary'] = 'primary') -> dict[str, Any]:
     """Move the project cursor or a cycle locator. time uses the display's current format, as cubase_status shows
@@ -80,19 +96,19 @@ def cubase_locate(time: str, target: Literal['position', 'cycleLeft', 'cycleRigh
     return cb.call('setTime', time=time, target=target, display=display)
 
 
-@mcp.tool()
+@tool()
 def cubase_set_tempo(bpm: float) -> dict[str, Any]:
     """Set the project tempo in BPM."""
     return cb.call('setTempo', bpm=bpm)
 
 
-@mcp.tool()
+@tool()
 def cubase_find_commands(query: str) -> list[dict[str, str]]:
     """Search Cubase key commands by text in "Category/Name" (case-insensitive)."""
     return cb.find_commands(query)
 
 
-@mcp.tool()
+@tool()
 def cubase_command(category: str, name: str, front: bool = False) -> dict[str, Any]:
     """Run a key command exactly as listed by cubase_find_commands. front=True brings Cubase to the front while it
     runs and switches back after: commands that open a window (editors, Devices/MIDI Remote Manager, MIDI Remote
@@ -105,7 +121,7 @@ def cubase_command(category: str, name: str, front: bool = False) -> dict[str, A
     return result
 
 
-@mcp.tool()
+@tool()
 def cubase_front(restore: str = '') -> dict[str, Any]:
     """Bring Cubase to the front, or with restore=<bundle id> switch back to that app. Returns the app that was in
     front, to pass as restore when done. Cubase does not redraw while in the background, so screenshots of it are
@@ -115,7 +131,7 @@ def cubase_front(restore: str = '') -> dict[str, Any]:
     return {'previous': previous}
 
 
-@mcp.tool()
+@tool()
 def cubase_dialog(dismiss: bool = False) -> dict[str, Any] | None:
     """The modal dialog Cubase shows, if any: {title, text, buttons}; null when there is none. While a dialog is
     open Cubase may not answer the bridge. dismiss=True closes it without confirming anything: presses Esc, and if
@@ -130,82 +146,82 @@ def cubase_dialog(dismiss: bool = False) -> dict[str, Any] | None:
     return dialog
 
 
-@mcp.tool()
+@tool()
 def cubase_list_values(prefix: str = '') -> dict[str, Any]:
     """Read named host values whose name starts with prefix (e.g. "transport.", "track.eq2", "controlRoom.main").
     Each has value (0..1), display text and title."""
     return cb.call('values', prefix=prefix)
 
 
-@mcp.tool()
+@tool()
 def cubase_set_value(name: str, value: float) -> dict[str, Any]:
     """Set a named host value to a normalized 0..1 value; returns the value read back."""
     return cb.set_value(name, value)
 
 
-@mcp.tool()
+@tool()
 def cubase_step_value(name: str, steps: int = 1) -> dict[str, Any]:
     """Increment (steps > 0) or decrement (steps < 0) a named host value by Cubase's own step size."""
     return cb.step_value(name, steps)
 
 
-@mcp.tool()
+@tool()
 def cubase_action(name: str) -> dict[str, Any]:
     """Trigger a host action (names from cubase_info: track.next, track.prev, bank.*, focusPlugin.*)."""
     return cb.call('action', name=name)
 
 
-@mcp.tool()
+@tool()
 def cubase_tracks() -> list[dict[str, Any]]:
     """List mixer channels (audio, instrument, sampler, FX, group, VCA, input, output) with id, type, visibility, color."""
     return cb.channels()
 
 
-@mcp.tool()
+@tool()
 def cubase_select_track(name: str) -> dict[str, Any]:
     """Select a track by name (replaces the current selection)."""
     return cb.select_track(name)
 
 
-@mcp.tool()
+@tool()
 def cubase_find_objects(pattern: str) -> list[dict[str, Any]]:
     """Find DirectAccess objects anywhere in Cubase by title (case-insensitive regex), e.g. "talkback|ext\\.|monitor"
     for Control Room channels. Returns [{id, title, type, params}]; use the id as a path: "#2045", "#1222/Inserts"."""
     return cb.find_objects(pattern)
 
 
-@mcp.tool()
+@tool()
 def cubase_inspect(path: str, depth: int = 1) -> dict[str, Any]:
     """Show an object's children (to `depth`) and all its parameters (tag, title, value, display, units, default)."""
     return cb.inspect(path, depth)
 
 
-@mcp.tool()
+@tool()
 def cubase_set_param(path: str, param: str, value: str | float) -> dict[str, Any]:
     """Set a parameter of the object at path. param is the parameter title (or tag). value: string = display
     value ("-6", "3000", "4.00"); number = normalized process value 0..1 (needed for On/Off and enum params)."""
     return cb.set_param(path, param, value)
 
 
-@mcp.tool()
+@tool()
 def cubase_list_plugins(slot_path: str, query: str = '') -> list[dict[str, Any]]:
     """Plugins loadable into a slot (e.g. "Bass/Inserts/2"), filtered by name/vendor/category text."""
     return cb.plugins(slot_path, query)
 
 
-@mcp.tool()
+@tool()
 def cubase_load_plugin(slot_path: str, plugin: str) -> dict[str, Any]:
     """Load a plugin (exact name, unique partial name, or uid) into a slot, replacing what is there."""
     return cb.load_plugin(slot_path, plugin)
 
 
-@mcp.tool()
+@tool()
 def cubase_clear_slot(slot_path: str) -> dict[str, Any]:
     """Remove the plugin from a slot."""
     return cb.clear_slot(slot_path)
 
 
-@mcp.tool()
+@tool()
 def cubase_direct_access(fn: str, args: list[Any] | None = None,
                          base: Literal['mixconsole', 'selected', 'transport', 'controlRoomMain'] = 'mixconsole',
                          plugin_manager: bool = False) -> dict[str, Any]:
@@ -214,7 +230,7 @@ def cubase_direct_access(fn: str, args: list[Any] | None = None,
     return {'result': cb.call('da', fn=fn, args=args or [], base=base, pluginManager=plugin_manager)}
 
 
-@mcp.tool()
+@tool()
 def cubase_listen(tracks: list[str] | None = None, start: str = '', end: str = '', reference: str = '') -> dict[str, Any]:
     """Export and analyze audio. tracks: mixer channel names (empty = the full mix, "Stereo Out").
     start/end: export range in the time display's format, as cubase_status shows it (empty = current cycle range;
@@ -227,7 +243,7 @@ def cubase_listen(tracks: list[str] | None = None, start: str = '', end: str = '
     return listen.listen(tracks or [], start or None, end or None, reference or None)
 
 
-@mcp.tool()
+@tool()
 def cubase_analyze_audio(path: str, reference: str = '') -> dict[str, Any]:
     """Analyze an audio file (same measurements as cubase_listen), optionally compared with a reference file."""
     result = listen.analyze(path)
@@ -236,7 +252,7 @@ def cubase_analyze_audio(path: str, reference: str = '') -> dict[str, Any]:
     return result
 
 
-@mcp.tool()
+@tool()
 def cubase_events() -> list[dict[str, Any]]:
     """Recent events pushed by Cubase (selected track changes, script ready)."""
     return cb.events()
