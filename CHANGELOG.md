@@ -34,6 +34,12 @@ All notable changes to this project are documented here. The format follows
 - `ui.py` raises when osascript fails, for example without Accessibility permission. Before, it returned an empty
   window list, so dialogs went unnoticed.
 
+### Fixed
+
+- MCP tools now return the bridge's and the UI helper's error messages (for example "Cubase did not answer. Is a
+  project open…", a missing Accessibility permission, no running Cubase). The MCP SDK treats any exception other
+  than `ToolError` as a crash and showed only "Error executing tool <name>".
+
 ### Security
 
 - The bridge's HTTP endpoint rejects requests from web browsers (Origin header, non-local Host, or a
