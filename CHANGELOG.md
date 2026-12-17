@@ -10,11 +10,14 @@ All notable changes to this project are documented here. The format follows
 
 - `cubase_command(..., front=True)` brings Cubase to the front for commands that open a window, then switches back.
 - `cubase_front` brings Cubase to the front or restores the previous app (Cubase does not redraw in the background).
-- `cubase_dialog` reads the open dialog (title, text, buttons) and can cancel it without confirming anything.
+- `cubase_dialog` reads the open dialog (title, text, buttons) and can cancel it without confirming anything:
+  Esc first (Cubase's own dialogs have no accessible buttons), then Cancel / No / OK. It brings Cubase to the front
+  while reading, since windows on another Space are invisible.
 - Skill: computer-use mode for what the API cannot reach, with verified recipes for reloading the script and
   assigning `custom.N` in the Mapping Assistant.
-- `verify/sweep_commands.py --visual` compares project window screenshots before and after each command;
-  `--count N` runs a sample.
+- `verify/sweep_commands.py --visual` compares project window screenshots before and after each command
+  (threshold 0.01% of pixels, calibrated on Cubase 16); `--count N` runs a sample. The sweep always brings Cubase
+  to the front, and an empty window list is now an error instead of "no dialog".
 - MIDI Remote script, bridge daemon, Python client and MCP server (25 tools) for Cubase Pro 16 on macOS.
 - Named host values, custom values, actions, key commands (all except deleting data and closing the project),
   cursor/locators/tempo, DirectAccess object trees and parameters, plugin list/load/clear.

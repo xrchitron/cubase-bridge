@@ -118,12 +118,15 @@ def cubase_front(restore: str = '') -> dict[str, Any]:
 @mcp.tool()
 def cubase_dialog(dismiss: bool = False) -> dict[str, Any] | None:
     """The modal dialog Cubase shows, if any: {title, text, buttons}; null when there is none. While a dialog is
-    open Cubase may not answer the bridge. dismiss=True closes it without confirming anything: presses Cancel, else
-    No, else OK (message boxes only have OK) and reports it in "pressed"; other choices (Keep / Discard, Save)
-    stay for the user. Needs Accessibility permission for the app running this MCP server."""
-    dialog = ui.dialog()
-    if dialog and dismiss:
-        dialog['pressed'] = ui.dismiss_dialog()
+    open Cubase may not answer the bridge. dismiss=True closes it without confirming anything: presses Esc, and if
+    the dialog stays, Cancel, else No, else OK (message boxes only have OK), and reports it in "pressed"; other
+    choices (Keep / Discard, Save) stay for the user. Cubase's own dialogs (Add Track...) list no buttons: only Esc
+    reaches them. Cubase comes to the front while it reads (its windows are invisible from another Space), then
+    focus is restored. Needs Accessibility permission for the app running this MCP server."""
+    with ui.cubase_in_front():
+        dialog = ui.dialog()
+        if dialog and dismiss:
+            dialog['pressed'] = ui.dismiss_dialog()
     return dialog
 
 

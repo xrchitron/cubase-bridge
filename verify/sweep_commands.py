@@ -64,7 +64,8 @@ for (let i = 0; i < ws.count; i++) {
   if (/^Cubase .*Project/.test(ObjC.unwrap(w.objectForKey('kCGWindowName')) || '')) id = ObjC.unwrap(w.objectForKey('kCGWindowNumber'));
 }
 id;'''
-VISUAL_THRESHOLD = 0.001  # 變動像素比例超過這個才算畫面有變（游標閃爍、表頭雜訊在這之下）
+# 變動像素比例超過這個才算畫面有變。Cubase 16 實測：閒置雜訊 0~0.0015%，最小的真效果（Stop 把游標拉回）0.07%
+VISUAL_THRESHOLD = 0.0001
 
 
 def capture(path):
@@ -153,9 +154,10 @@ def main():
     out = open(out_dir / f'{prefix}-{time.strftime("%Y%m%d-%H%M%S")}.jsonl', 'w')
     print(f'{len(cmds)} bound, {len(cmds) - len([1 for c, n in cmds if not skipped(c, n)])} skipped, running {len(todo)}', flush=True)
     shots = pathlib.Path(tempfile.mkdtemp())
+    # 對話框與視窗只在 Cubase 所在的桌面看得到，開視窗類的 key command 也只在它在最前面時有作用
+    ui.activate(ui.cubase_bundle_id())
+    time.sleep(1)
     if args.visual:
-        ui.activate(ui.cubase_bundle_id())
-        time.sleep(1)
         noise = visual_change(capture(shots / 'a.bmp'), capture(shots / 'b.bmp'))
         print(f'visual noise between two idle captures: {noise:.4%} (threshold {VISUAL_THRESHOLD:.2%})', flush=True)
 
@@ -172,7 +174,7 @@ def main():
             after = snapshot()
             rec['changed'] = diff(before, after)
             if args.visual:
-                rec['visual'] = round(visual_change(shot, capture(shots / 'after.bmp')), 4)
+                rec['visual'] = round(visual_change(shot, capture(shots / 'after.bmp')), 6)
             if not closed:
                 rec['stuck_dialog'] = True
             if (cat == 'Preferences' or TOGGLE.search(name)) and not rec.get('dialogs'):

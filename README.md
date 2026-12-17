@@ -160,6 +160,10 @@ Everything above was exercised on a real Cubase Pro 16.0.5 project, including:
   write, 215 were read-only or no-ops, 34 open a modal dialog;
 - with computer use: the reload recipe (a new `ready` event after the click), and assigning `custom.1` to
   Metronome Level in the Mapping Assistant, then writing it through the bridge and removing the mapping;
+- `cubase_dialog`: read and cancelled the Add Track dialog (it exposes only its title; Esc closes it) with Cubase
+  on another Space;
+- `sweep_commands.py --visual` on 30 commands: idle noise 0–0.0015% of pixels, the smallest real change (Stop moving
+  the cursor back) 0.07%, so the threshold is 0.01%;
 - listening was checked with test tones on separate tracks. Spectral centroids and octave bands matched the
   generated frequencies, masking showed no false positives, and the selection and locators were restored.
 

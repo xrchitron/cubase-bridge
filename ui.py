@@ -41,7 +41,10 @@ def process_name():
 
 
 def windows():
-    """-> [(title, subrole)]，對話框的 subrole 是 AXDialog。"""
+    """-> [(title, subrole)]，對話框的 subrole 是 AXDialog。
+
+    System Events 看不到其他桌面（Space）上的視窗。Cubase 開著專案時至少有專案視窗，
+    所以清單是空的代表「看不到」而不是「沒有視窗」：報錯，不當作沒有對話框。"""
     out = _osa(f'''
 set out to ""
 tell application "System Events" to tell process "{process_name()}"
@@ -50,28 +53,33 @@ tell application "System Events" to tell process "{process_name()}"
     end repeat
 end tell
 return out''')
-    return [tuple(line.split('\t')) for line in out.splitlines() if line]
+    found = [tuple(line.split('\t')) for line in out.splitlines() if line]
+    if not found:
+        raise UIError("Cubase's windows are not visible (on another Space?); bring Cubase to the front first")
+    return found
 
 
 def dialog():
-    """最上層的對話框 -> {'title', 'text', 'buttons'}；沒有對話框 -> None。"""
+    """最上層的對話框 -> {'title', 'text', 'buttons'}；沒有對話框 -> None。沒有值的文字與按鈕（missing value）略過。"""
+    if not any(role == 'AXDialog' for _, role in windows()):
+        return None
     out = _osa(f'''
 tell application "System Events" to tell process "{process_name()}"
-    set ds to windows whose subrole is "AXDialog"
-    if ds is {{}} then return ""
-    set d to item 1 of ds
+    set d to first window whose subrole is "AXDialog"
     set out to (name of d as text) & linefeed
-    repeat with t in (value of every static text of d)
-        set out to out & (t as text) & " "
+    set vs to value of every static text of d
+    repeat with i from 1 to count of vs
+        set v to item i of vs
+        if v is not missing value then set out to out & (v as text) & " "
     end repeat
     set out to out & linefeed
-    repeat with b in (name of every button of d)
-        set out to out & (b as text) & tab
+    set vs to name of every button of d
+    repeat with i from 1 to count of vs
+        set v to item i of vs
+        if v is not missing value then set out to out & (v as text) & tab
     end repeat
     return out
 end tell''')
-    if not out:
-        return None
     title, text, buttons = (out.split('\n') + ['', ''])[:3]
     return {'title': title, 'text': text.strip(), 'buttons': [b for b in buttons.split('\t') if b]}
 
@@ -82,11 +90,16 @@ def press_button(name):
 
 
 def dismiss_dialog():
-    """關掉最上層的對話框而不確認任何事（DISMISS_BUTTONS 的順序）。
-    -> 按下的按鈕；沒有對話框或沒有這些按鈕（例如 Keep / Discard）-> None，留給使用者決定。"""
+    """關掉最上層的對話框而不確認任何事：先按 Esc，關不掉再依 DISMISS_BUTTONS 的順序按。
+    Cubase 自己畫的對話框（Add Track 等）沒有可按的 AX 按鈕，只有 Esc 關得掉。
+    -> 'Escape' 或按下的按鈕；沒有對話框，或 Esc 關不掉又沒有這些按鈕（例如 Keep / Discard）-> None，留給使用者決定。"""
+    if dialog() is None:
+        return None
+    press_escape()
+    time.sleep(0.7)
     d = dialog()
     if d is None:
-        return None
+        return 'Escape'
     for name in DISMISS_BUTTONS:
         if name in d['buttons']:
             press_button(name)
