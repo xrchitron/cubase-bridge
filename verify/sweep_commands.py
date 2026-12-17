@@ -2,12 +2,16 @@
 
   verify/sweep_commands.py [--start N]    # 中途停下時從第 N 個接著跑
   verify/sweep_commands.py --skipped      # 改跑平常跳過的寫檔類（Restart Application 除外），會留下測試檔
+  verify/sweep_commands.py --visual       # 另外比對專案視窗前後的截圖（要「螢幕錄製」權限）
+  verify/sweep_commands.py --count N      # 只跑 N 個（抽樣）
 
 只能在丟棄用的專案跑：指令會改軌道、事件、視窗與設定（刪除與關專案類已不綁定）。
 每個指令：觸發 → 比對前後狀態（transport、位置、tempo、選取軌道、軌道清單、Cubase 視窗）→ 記錄。
 - 跳出對話框（AXDialog）就記下標題，對 Cubase 送 Esc 關掉；Esc 無效再按對話框的 Cancel / No / OK（使用者同意的範圍）。
 - 開關類指令（Preferences、Toggle、Show/Hide、On/Off、Open/Close…）觸發第二次還原。
 - 會寫檔或改全域設定的指令不跑（SKIP）。
+- --visual：MIDI Remote 看不到的變化（編輯器內容、選取、縮放、顯示切換）用專案視窗的截圖比對，
+  變動像素比例記在 visual。Cubase 在背景時不重繪，所以全程把 Cubase 留在最前面。
 結果寫到 verify/results/commands-<時間>.jsonl，最後印統計。
 """
 import argparse
@@ -16,12 +20,16 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import time
+
+import numpy as np
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import client as cb  # noqa: E402
-from ui import windows, press_escape  # noqa: E402
+import ui  # noqa: E402
+from ui import windows, press_escape, dismiss_dialog  # noqa: E402
 
 WAIT = 0.3
 
@@ -44,24 +52,48 @@ def skipped(cat, name):
     return cat in SKIP_CATEGORIES or (cat, name) in SKIP or (cat != 'Preferences' and bool(SKIP_NAME.search(name)))
 
 
-# Esc 關不掉的提示（例如只有 OK 的訊息框）：用輔助使用功能按對話框裡的按鈕。
-# 使用者同意：有 Cancel 按 Cancel，Yes/No 對話框按 No，都沒有才按 OK，不按其他按鈕。
-PRESS_BUTTON_SCRIPT = '''
-tell application "System Events" to tell process "Cubase 16"
-    set d to first window whose subrole is "AXDialog"
-    set names to name of every button of d
-    if names contains "Cancel" then
-        click button "Cancel" of d
-    else if names contains "No" then
-        click button "No" of d
-    else if names contains "OK" then
-        click button "OK" of d
-    end if
-end tell'''
+# ---------- 畫面比對（--visual）----------
+
+# 標題是 "Cubase <版本> Project - <專案>" 的視窗；沒有螢幕錄製權限時讀不到標題，也就找不到
+PROJECT_WINDOW_JS = '''
+ObjC.import('CoreGraphics');
+const ws = ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0));
+let id = 0;
+for (let i = 0; i < ws.count; i++) {
+  const w = ws.objectAtIndex(i);
+  if (/^Cubase .*Project/.test(ObjC.unwrap(w.objectForKey('kCGWindowName')) || '')) id = ObjC.unwrap(w.objectForKey('kCGWindowNumber'));
+}
+id;'''
+VISUAL_THRESHOLD = 0.001  # 變動像素比例超過這個才算畫面有變（游標閃爍、表頭雜訊在這之下）
 
 
-def press_dialog_button():
-    subprocess.run(['osascript', '-e', PRESS_BUTTON_SCRIPT], capture_output=True)
+def capture(path):
+    wid = subprocess.run(['osascript', '-l', 'JavaScript', '-e', PROJECT_WINDOW_JS],
+                         capture_output=True, text=True).stdout.strip()
+    if wid in ('', '0'):
+        raise SystemExit('Cubase project window not on screen, or no Screen Recording permission for this terminal '
+                         '(System Settings → Privacy & Security → Screen Recording)')
+    r = subprocess.run(['screencapture', '-x', '-o', '-l', wid, '-t', 'bmp', str(path)], capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(f'screencapture failed: {r.stderr.strip()}')
+    return read_bmp(path)
+
+
+def read_bmp(path):
+    """未壓縮 BMP -> (高, 寬, 每像素位元組) uint8 陣列（列的上下順序不影響比對）。"""
+    b = np.fromfile(path, np.uint8)
+    offset, width, height, bpp = (int.from_bytes(b[o:o + n].tobytes(), 'little', signed=True)
+                                  for o, n in ((10, 4), (18, 4), (22, 4), (28, 2)))
+    height, depth = abs(height), bpp // 8
+    row = (width * depth + 3) // 4 * 4
+    return b[offset:offset + row * height].reshape(height, row)[:, :width * depth].reshape(height, width, depth)
+
+
+def visual_change(a, b):
+    """兩張截圖之間變動像素的比例（任一色版差超過 16 算變動）；尺寸不同 = 1。"""
+    if a.shape != b.shape:
+        return 1.0
+    return float((np.abs(a.astype(np.int16) - b).max(axis=2) > 16).mean())
 
 
 def snapshot():
@@ -90,7 +122,7 @@ def close_dialogs(rec):
         if attempt < 6:
             press_escape()
         else:
-            press_dialog_button()
+            dismiss_dialog()  # Esc 關不掉的提示（例如只有 OK 的訊息框）：Cancel > No > OK，使用者同意的範圍
         time.sleep(0.7)
     return not [n for n, role in windows() if role == 'AXDialog']
 
@@ -105,6 +137,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--start', type=int, default=0)
     ap.add_argument('--skipped', action='store_true')
+    ap.add_argument('--visual', action='store_true')
+    ap.add_argument('--count', type=int)
     args = ap.parse_args()
 
     cmds = json.loads((HERE.parent / 'commands.json').read_text())
@@ -112,11 +146,18 @@ def main():
         todo = [(c, n) for c, n in cmds if skipped(c, n) and (c, n) not in NEVER][args.start:]
     else:
         todo = [(c, n) for c, n in cmds if not skipped(c, n)][args.start:]
+    todo = todo[:args.count]
     out_dir = HERE / 'results'
     out_dir.mkdir(exist_ok=True)
     prefix = 'skipped' if args.skipped else 'commands'
     out = open(out_dir / f'{prefix}-{time.strftime("%Y%m%d-%H%M%S")}.jsonl', 'w')
     print(f'{len(cmds)} bound, {len(cmds) - len([1 for c, n in cmds if not skipped(c, n)])} skipped, running {len(todo)}', flush=True)
+    shots = pathlib.Path(tempfile.mkdtemp())
+    if args.visual:
+        ui.activate(ui.cubase_bundle_id())
+        time.sleep(1)
+        noise = visual_change(capture(shots / 'a.bmp'), capture(shots / 'b.bmp'))
+        print(f'visual noise between two idle captures: {noise:.4%} (threshold {VISUAL_THRESHOLD:.2%})', flush=True)
 
     counts = {'effect': 0, 'dialog': 0, 'none': 0, 'error': 0}
     errors_in_row = 0
@@ -124,11 +165,14 @@ def main():
         rec = {'i': args.start + i, 'category': cat, 'name': name}
         try:
             before = snapshot()
+            shot = capture(shots / 'before.bmp') if args.visual else None
             rec['ack'] = cb.call('command', category=cat, name=name)['fired']
             time.sleep(WAIT)
             closed = close_dialogs(rec)
             after = snapshot()
             rec['changed'] = diff(before, after)
+            if args.visual:
+                rec['visual'] = round(visual_change(shot, capture(shots / 'after.bmp')), 4)
             if not closed:
                 rec['stuck_dialog'] = True
             if (cat == 'Preferences' or TOGGLE.search(name)) and not rec.get('dialogs'):
@@ -137,7 +181,8 @@ def main():
                 close_dialogs(rec)
                 rec['restored'] = diff(before, snapshot()) == {}
             stop_transport()
-            kind = 'dialog' if rec.get('dialogs') else 'effect' if rec['changed'] else 'none'
+            kind = 'dialog' if rec.get('dialogs') else \
+                'effect' if rec['changed'] or rec.get('visual', 0) > VISUAL_THRESHOLD else 'none'
         except cb.CubaseError as e:
             rec['error'] = str(e)
             kind = 'error'

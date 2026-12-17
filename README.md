@@ -15,11 +15,12 @@ agent ─MCP─> mcp_server.py ─HTTP─> bridge.py ─virtual MIDI ports─> C
 ## Requirements
 
 - macOS (virtual MIDI ports via CoreMIDI; `ui.py` uses AppleScript / System Events).
-- Cubase Pro 16 (tested on 16.0.5). The Cubase version appears in a few paths and process names
-  (`gen_script.py`, `ui.py`).
+- Cubase Pro 16 (tested on 16.0.5). The version is detected from the running process and the newest
+  `~/Library/Preferences/Cubase <N>` folder.
 - Python 3.10 or newer.
-- For `listen` and the dialog helpers: give your terminal / agent host Accessibility permission
-  (System Settings → Privacy & Security → Accessibility).
+- For `listen`, `cubase_dialog` and the sweeps: give your terminal / agent host Accessibility permission
+  (System Settings → Privacy & Security → Accessibility). Without it these fail with an error.
+- For `verify/sweep_commands.py --visual`: Screen Recording permission for the terminal.
 
 ## Install
 
@@ -28,12 +29,14 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python gen_script.py            # generates and installs the MIDI Remote script
 ```
 
-In Cubase: open a project → Studio → MIDI Remote Manager → Reload Scripts. While the bridge daemon is running,
+In Cubase: open a project → Studio → MIDI Remote Manager → Reload Scripts (in Cubase 16 this opens Settings →
+External Devices → MIDI Remote Scripts; reload is the ↻ icon on the "Details" bar). While the bridge daemon is running,
 Cubase detects the `Agent / Bridge` surface on its own. The daemon starts automatically the first time a client
 calls it (log in `bridge.log`).
 
 After changing `template.js` or your Key Commands, re-run `gen_script.py` and click Reload Scripts in Cubase
-(firing the reload key command through the bridge does not work).
+(firing the reload key command through the bridge does not work, even with Cubase in front). An agent with
+computer use can do the reload itself; the skill has the steps.
 
 ### Use with Claude Code
 
@@ -43,7 +46,9 @@ ln -s "$PWD/skill/cubase" ~/.claude/skills/cubase
 ```
 
 The MCP server works with any MCP client; the skill (`skill/cubase/SKILL.md`) teaches the agent the rules that
-are easy to get wrong (value types, dialogs, object paths, listening workflow).
+are easy to get wrong (value types, dialogs, object paths, listening workflow). When the agent also has computer
+use, the skill has it use screen control only for what the API cannot reach: dialogs, the project window and
+editors, MIDI tracks, the Mapping Assistant and reloading the script.
 
 ## Usage
 
@@ -75,9 +80,9 @@ From the shell: `.venv/bin/python cubase.py --help`.
 | `gen_script.py` | Builds `Local/agent/bridge/agent_bridge.js` from the template and your `Key Commands.xml`, writes `commands.json` |
 | `bridge.py` | Daemon: virtual MIDI ports + local HTTP |
 | `client.py` | Python API: RPC, object path resolution, plugin loading |
-| `mcp_server.py` | MCP server (stdio), 23 `cubase_*` tools |
+| `mcp_server.py` | MCP server (stdio), 25 `cubase_*` tools |
 | `listen.py` | Export the mix or single tracks and analyze loudness, dynamics, spectrum, stereo image, masking, reference comparison (exports go to `listen/`, git-ignored) |
-| `ui.py` | Reads Cubase's window list, closes dialogs, switches the frontmost app (osascript) |
+| `ui.py` | Reads Cubase's windows and dialogs, cancels dialogs, brings Cubase to the front and back (osascript) |
 | `cubase.py` | CLI for manual testing |
 | `recipes/` | Batch job example (`vocal_chain.py`) |
 | `skill/cubase/` | Claude Code skill |
@@ -89,7 +94,7 @@ From the shell: `.venv/bin/python cubase.py --help`.
 `cubase_find_commands`, `cubase_command`, `cubase_list_values`, `cubase_set_value`, `cubase_step_value`,
 `cubase_action`, `cubase_tracks`, `cubase_select_track`, `cubase_find_objects`, `cubase_inspect`,
 `cubase_set_param`, `cubase_list_plugins`, `cubase_load_plugin`, `cubase_clear_slot`, `cubase_direct_access`,
-`cubase_listen`, `cubase_analyze_audio`, `cubase_events`.
+`cubase_listen`, `cubase_analyze_audio`, `cubase_events`, `cubase_front`, `cubase_dialog`.
 
 ## What it covers
 
@@ -118,13 +123,19 @@ bridge has a single page.
 
 ## Known limitations
 
-- Key commands that open dialogs (Add Track, Export, …) leave a modal dialog that the user has to close.
+- Key commands that open dialogs (Add Track, Export, …) leave a modal dialog. `cubase_dialog` reads it and can
+  cancel it; filling it in takes the user or an agent with computer use.
 - MIDI tracks have no mixer channel and do not appear in the track list.
 - Cubase 16's mixconsole `getChildObjectID` skips channels and repeats the last one, so the track list uses a
   64-channel mixer bank zone instead.
 - Switches and enum parameters accept only process values (0–1), not display text.
 - Window-opening key commands (e.g. `File/Export Audio Mixdown`) only act while Cubase is the frontmost app;
-  `listen` brings Cubase forward during export and switches back afterwards.
+  `cubase_command(..., front=True)` and `listen` bring Cubase forward and switch back afterwards.
+- Cubase does not redraw while in the background: clicks sent to it there take effect, but screenshots stay stale
+  until it is in front (`cubase_front`). Its UI has no accessibility elements apart from window buttons, so
+  screen control clicks by coordinates.
+- Removing a mapping in the Mapping Assistant does not tell the script, so `custom.N` keeps the old title until
+  Reload Scripts (the value is no longer connected).
 - If the export target file already exists, Cubase asks what to do; `listen` cancels and reports an error, which
   is why every export is moved into `listen/`. Removing a plugin whose parameters changed may ask Keep / Discard.
 - Values set through named values and key commands apply on Cubase's next cycle; `client.set_value` and the MCP
@@ -147,6 +158,8 @@ Everything above was exercised on a real Cubase Pro 16.0.5 project, including:
   things outside what the API can observe (preferences, editor operations). Restart Application was not run;
 - `verify/sweep_control_room.py` wrote and restored every Control Room value and parameter. 320 accepted a
   write, 215 were read-only or no-ops, 34 open a modal dialog;
+- with computer use: the reload recipe (a new `ready` event after the click), and assigning `custom.1` to
+  Metronome Level in the Mapping Assistant, then writing it through the bridge and removing the mapping;
 - listening was checked with test tones on separate tracks. Spectral centroids and octave bands matched the
   generated frequencies, masking showed no false positives, and the selection and locators were restored.
 

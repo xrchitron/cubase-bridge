@@ -2,15 +2,17 @@
 
 bridge daemon 沒在跑會自動在背景啟動；Cubase 端要已載入 Agent Bridge MIDI Remote script 且開著專案。
 """
+import time
 from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 
 import client as cb
 import listen
+import ui
 
 INSTRUCTIONS = """\
-Control a running Cubase (Pro 16) through its MIDI Remote API. No screen control is involved.
+Control a running Cubase Pro (tested on 16) through its MIDI Remote API. No screen control is involved.
 
 Five ways to act, from most to least specific:
 - Object paths (cubase_inspect / cubase_set_param / plugin tools): every mixer channel and everything inside it.
@@ -30,7 +32,8 @@ Five ways to act, from most to least specific:
 - Actions (cubase_action): track.next/prev, bank.*, focusPlugin.prev/next/prevBank/nextBank/...
 - Key commands (cubase_find_commands, cubase_command): every command in Cubase's Key Commands list except
   deleting data and closing/quitting/reverting the project (excluded by the user's decision).
-  Commands that open a dialog (Add Track, Export, Save As...) leave the dialog open for the user; prefer
+  Commands that open a window (editors, Settings, Mapping Assistant) need front=True. Commands that open a
+  dialog (Add Track, Export, Save As...) leave it open: cubase_dialog reads it and can cancel it. Prefer
   dialog-free routes (e.g. select a track, Project/Duplicate Tracks, then rename via its "Name" parameter).
 - Raw DirectAccess (cubase_direct_access) for anything else the API offers.
 
@@ -90,9 +93,38 @@ def cubase_find_commands(query: str) -> list[dict[str, str]]:
 
 
 @mcp.tool()
-def cubase_command(category: str, name: str) -> dict[str, Any]:
-    """Run a key command exactly as listed by cubase_find_commands."""
-    return cb.call('command', category=category, name=name)
+def cubase_command(category: str, name: str, front: bool = False) -> dict[str, Any]:
+    """Run a key command exactly as listed by cubase_find_commands. front=True brings Cubase to the front while it
+    runs and switches back after: commands that open a window (editors, Devices/MIDI Remote Manager, MIDI Remote
+    Mapping Assistant, File/Export Audio Mixdown) do nothing while another app is frontmost."""
+    if not front:
+        return cb.call('command', category=category, name=name)
+    with ui.cubase_in_front():
+        result = cb.call('command', category=category, name=name)
+        time.sleep(1)  # 指令在 Cubase 下一輪才執行，切回去之前讓它在前景跑完
+    return result
+
+
+@mcp.tool()
+def cubase_front(restore: str = '') -> dict[str, Any]:
+    """Bring Cubase to the front, or with restore=<bundle id> switch back to that app. Returns the app that was in
+    front, to pass as restore when done. Cubase does not redraw while in the background, so screenshots of it are
+    stale until it is in front; clicks sent to it in the background still take effect."""
+    previous = ui.frontmost()
+    ui.activate(restore or ui.cubase_bundle_id())
+    return {'previous': previous}
+
+
+@mcp.tool()
+def cubase_dialog(dismiss: bool = False) -> dict[str, Any] | None:
+    """The modal dialog Cubase shows, if any: {title, text, buttons}; null when there is none. While a dialog is
+    open Cubase may not answer the bridge. dismiss=True closes it without confirming anything: presses Cancel, else
+    No, else OK (message boxes only have OK) and reports it in "pressed"; other choices (Keep / Discard, Save)
+    stay for the user. Needs Accessibility permission for the app running this MCP server."""
+    dialog = ui.dialog()
+    if dialog and dismiss:
+        dialog['pressed'] = ui.dismiss_dialog()
+    return dialog
 
 
 @mcp.tool()
